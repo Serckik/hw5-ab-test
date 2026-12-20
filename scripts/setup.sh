@@ -15,6 +15,7 @@ if [ "$(uname)" = "Darwin" ] && ! { command -v brew >/dev/null && brew list libo
   exit 1
 fi
 
+echo "Загрузка пакетов (больше 1 ГБ) идёт без вывода и может занять много минут, это нормально."
 [ -f .env ] || cp .env.example .env
 
 echo "== Окружение для ML (.venv)"
@@ -27,6 +28,11 @@ echo "== Окружение для Airflow (.venv-airflow)"
 .venv-airflow/bin/python -m pip install -q --upgrade pip
 .venv-airflow/bin/python -m pip install -q "apache-airflow==$AIRFLOW_VERSION" \
   --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-$AIRFLOW_VERSION/constraints-3.11.txt"
+if [ "$(uname)" = "Darwin" ]; then
+  # На macOS C-модуль setproctitle падает после fork (SIGSEGV), и веб-сервер Airflow не запускается.
+  # Без этого файла пакет сам переходит на пустые функции: теряются только имена процессов в ps.
+  rm -f .venv-airflow/lib/python3.11/site-packages/setproctitle/_setproctitle*.so
+fi
 
 echo "== Данные и модель A"
 .venv/bin/python -m src.data

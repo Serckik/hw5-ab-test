@@ -10,6 +10,7 @@ import pandas as pd
 from catboost import CatBoostClassifier
 from lightgbm import LGBMClassifier
 from sklearn.base import clone
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import f1_score, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
@@ -30,6 +31,15 @@ def best_threshold(y, proba, bad_share):
     return float(grid[int(np.argmax(scores))]), float(max(scores))
 
 
+def tune_grid(exp, name):
+    """Сетка параметров PyCaret для алгоритма, но в обычных числах Python.
+
+    В ней попадаются numpy.int64. CatBoost с ними падает в sklearn.clone, и подбор не выполняется.
+    """
+    grid = exp.models(internal=True).set_index("Name").loc[name, "Tune Grid"]
+    return {key: [v.item() if isinstance(v, np.generic) else v for v in values] for key, values in grid.items()}
+
+
 def main():
     from pycaret.classification import ClassificationExperiment
 
@@ -46,16 +56,22 @@ def main():
               log_experiment=True, experiment_name=cfg.EXPERIMENT,  # каждый алгоритм = запуск в MLflow
               html=False, verbose=False, system_log=False)
 
-    # CatBoost и LightGBM передаём со своими настройками. Иначе параллельные фолды CatBoost
-    # мешают друг другу в папке catboost_info, и PyCaret молча ставит за них нули.
-    # errors="raise" - чтобы такие сбои не терялись.
-    models = [m for m in exp.models().index if m not in ("catboost", "lightgbm")]
-    models += [CatBoostClassifier(random_seed=cfg.SEED, verbose=0, allow_writing_files=False),
+    # Три алгоритма передаём со своими настройками:
+    # - логистической регрессии стандартных 1000 итераций мало, она останавливается, не досчитав,
+    #   и AUC зависит от компьютера (0.784 на Windows, 0.782 на Mac);
+    # - параллельные фолды CatBoost иначе мешают друг другу в папке catboost_info, и PyCaret молча
+    #   ставит за них нули. errors="raise" - чтобы такие сбои не терялись;
+    # - LightGBM без verbose=-1 засоряет вывод.
+    models = [m for m in exp.models().index if m not in ("lr", "catboost", "lightgbm")]
+    models += [LogisticRegression(max_iter=20_000, random_state=cfg.SEED),
+               CatBoostClassifier(random_seed=cfg.SEED, verbose=0, allow_writing_files=False),
                LGBMClassifier(random_state=cfg.SEED, verbose=-1)]
     # AUC не зависит от порога и доли классов, поэтому алгоритм выбираем по нему
     best = exp.compare_models(include=models, sort="AUC", errors="raise", verbose=False)
     leaderboard = exp.pull()
-    tuned = exp.tune_model(best, optimize="AUC", n_iter=20, choose_better=True, verbose=False)
+    algorithm = str(leaderboard.iloc[0]["Model"])
+    tuned = exp.tune_model(best, optimize="AUC", n_iter=20, choose_better=True, verbose=False,
+                           custom_grid=tune_grid(exp, algorithm))
     final = exp.finalize_model(tuned)
     cfg.MODELS.mkdir(exist_ok=True)
     exp.save_model(final, str(cfg.BEST_MODEL), verbose=False)
@@ -65,7 +81,6 @@ def main():
     proba = cross_val_predict(clone(final), X, y, cv=folds, method="predict_proba")[:, 1]
     threshold, cv_f1 = best_threshold(y, proba, current[cfg.TARGET].mean())
 
-    algorithm = str(leaderboard.iloc[0]["Model"])
     info = {
         "algorithm": algorithm, "threshold": round(threshold, 4),
         "params": {"n_rows": len(data), "bad_share_now": round(float(current[cfg.TARGET].mean()), 4),
