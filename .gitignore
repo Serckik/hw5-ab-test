@@ -1,0 +1,18 @@
+# окружения и секреты
+.venv/
+.venv-airflow/
+.env
+# создаётся при запуске
+airflow_home/
+mlflow.db
+mlartifacts/
+mlruns/
+data/*.csv
+models/*.pkl
+logs/*
+!logs/.gitkeep
+logs.log
+catboost_info/
+ab_log.db
+__pycache__/
+.DS_Store
