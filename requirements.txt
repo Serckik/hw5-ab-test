@@ -1,16 +1,18 @@
-# Python 3.9-3.11: PyCaret 3.3.2 не работает на 3.12 и новее
+# Python 3.11. Airflow ставится отдельно, в .venv-airflow (см. scripts/setup.sh)
 pycaret==3.3.2
-mlflow==3.18.0
-evidently==0.7.23
-flask==3.1.3
-waitress==3.0.2
-requests==2.34.2
-catboost==1.2.10
-# 4.7.0 на Windows падает вместе со scikit-learn 1.4, который нужен PyCaret
-lightgbm==4.6.0
 scikit-learn==1.4.2
 pandas==2.1.4
 numpy==1.26.4
 scipy==1.11.4
 matplotlib==3.7.5
-ipykernel==7.4.0
+catboost==1.2.10
+xgboost==2.1.4
+lightgbm==4.6.0
+# 2.17.2: с более новыми версиями 2.x в PyCaret 3.3.2 падает log_experiment=True
+mlflow==2.17.2
+# SQLAlchemy 2.1 несовместима с MLflow 2
+sqlalchemy>=2.0,<2.1
+flask==3.1.3
+waitress==3.0.2
+requests==2.34.2
+python-dotenv==1.2.4
